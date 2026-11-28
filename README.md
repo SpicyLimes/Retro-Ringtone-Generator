@@ -62,3 +62,7 @@ Dependencies are pinned in `requirements*.txt`, compiled from `requirements*.in`
 `uv pip compile`. Pushes to `main` run the tests and publish the image to GHCR.
 
 Early planning notes are in [`docs/`](docs/). This README describes the current design.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
