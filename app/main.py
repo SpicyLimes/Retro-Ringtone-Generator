@@ -23,6 +23,38 @@ _convert_lock = threading.Semaphore(int(os.environ.get("MAX_CONCURRENT_CONVERSIO
 app = FastAPI(title="Retro Ringtone Generator", docs_url=None, redoc_url=None)
 
 
+class BodyLimit:
+    """Reject request bodies over the upload cap while they stream in, before anything spools to disk."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit = (MAX_UPLOAD_MB << 20) + (64 << 10)   # file + form-field overhead
+        length = dict(scope.get("headers") or []).get(b"content-length")
+        if length is not None and length.isdigit() and int(length) > limit:
+            response = Response(f'{{"detail":"File is larger than {MAX_UPLOAD_MB} MB."}}', 413,
+                                media_type="application/json")
+            return await response(scope, receive, send)
+        seen = 0
+
+        async def limited_receive():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > limit:
+                    raise HTTPException(413, f"File is larger than {MAX_UPLOAD_MB} MB.")
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
+app.add_middleware(BodyLimit)
+
+
 @app.get("/api/health")
 def health() -> dict:
     return {"ok": True}
@@ -41,12 +73,7 @@ def convert(
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp, "upload")
         with path.open("wb") as out:
-            copied = 0
-            while chunk := file.file.read(1 << 20):
-                copied += len(chunk)
-                if copied > MAX_UPLOAD_MB << 20:
-                    raise HTTPException(413, f"File is larger than {MAX_UPLOAD_MB} MB.")
-                out.write(chunk)
+            shutil.copyfileobj(file.file, out, 1 << 20)   # size already capped by BodyLimit
         try:
             y = audio_io.load_segment(str(path), start, duration)
         except audio_io.AudioError as e:

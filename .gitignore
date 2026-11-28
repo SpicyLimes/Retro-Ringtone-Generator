@@ -3,6 +3,7 @@ compose.local.yaml
 *.local.yaml
 .env
 .claude/
+.playwright-mcp/
 CLAUDE.local.md
 
 # Python

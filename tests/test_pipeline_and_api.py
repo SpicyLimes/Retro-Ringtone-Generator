@@ -72,3 +72,30 @@ def test_api_convert(fur_elise):
 def test_api_convert_rejects_garbage():
     r = client.post("/api/convert", files={"file": ("x.mp3", b"not audio", "audio/mpeg")})
     assert r.status_code == 400
+
+
+@pytest.mark.parametrize("payload", [
+    b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:///etc/passwd\n#EXT-X-ENDLIST\n",
+    b"ffconcat version 1.0\nfile '/etc/passwd'\n",
+])
+def test_api_convert_rejects_playlists(payload):
+    r = client.post("/api/convert", files={"file": ("x.mp3", payload, "audio/mpeg")})
+    assert r.status_code == 400 and "Unsupported" in r.json()["detail"]
+
+
+def test_api_rejects_oversized_upload(monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main, "MAX_UPLOAD_MB", 1)
+    big = b"RIFF" + b"\0" * (2 << 20)
+    r = client.post("/api/convert", files={"file": ("big.wav", big, "audio/wav")})
+    assert r.status_code == 413
+
+
+@pytest.mark.parametrize("head,fmt", [
+    (b"RIFF\0\0\0\0WAVEfmt ", "wav"), (b"fLaC\0\0\0\x22", "flac"), (b"OggS\0\x02", "ogg"),
+    (b"\0\0\0\x20ftypM4A ", "mov"), (b"ID3\x04\0\0", "mp3"), (b"\xff\xfb\x90\x00", "mp3"),
+    (b"\xff\xf1\x50\x80", "aac"), (b"#EXTM3U\n", None), (b"<html>", None),
+])
+def test_sniff_format(head, fmt):
+    from app.audio_io import sniff_format
+    assert sniff_format(head) == fmt

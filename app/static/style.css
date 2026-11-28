@@ -48,6 +48,7 @@ h2 { margin: 0 0 12px; font-size: 1.1rem; display: flex; align-items: center; ga
   background: var(--accent); color: var(--lcd-ink); font-size: 0.85rem;
 }
 
+label.file { display: block; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .file span {
   display: block; padding: 14px; border: 1px dashed var(--muted); border-radius: 8px;
