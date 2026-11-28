@@ -5,6 +5,7 @@ compose.local.yaml
 .claude/
 .playwright-mcp/
 CLAUDE.local.md
+misc/
 
 # Python
 __pycache__/
