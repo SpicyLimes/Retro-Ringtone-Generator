@@ -84,6 +84,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.primary { background: var(--accent); color: var(--lcd-ink); border-color: var(--accent); font-weight: 600; }
 #convert { margin-top: 14px; width: 100%; }
 
+.stepper { display: inline-flex; gap: 6px; align-items: center; }
+.stepper button { padding: 8px 12px; min-width: 2.6em; }
+.stepper input { width: 5em; text-align: center; }
+
 details { margin-top: 12px; }
 summary { cursor: pointer; color: var(--muted); }
 

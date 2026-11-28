@@ -16,7 +16,11 @@ RUN apt-get update \
 
 WORKDIR /srv
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# basic-pitch's metadata pins an old TensorFlow with no Python 3.12 build; we use its bundled
+# ONNX model via onnxruntime instead, so install it without dependencies (its real runtime
+# deps are pinned in requirements.txt).
+RUN pip install -r requirements.txt \
+ && pip install --no-deps basic-pitch==0.4.0
 COPY app ./app
 RUN useradd --system --uid 10001 --no-create-home app
 USER app

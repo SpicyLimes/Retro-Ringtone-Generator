@@ -3,3 +3,8 @@ uvicorn
 python-multipart
 librosa
 numpy
+# Basic Pitch runtime deps (basic-pitch itself is installed with --no-deps; its metadata pins an old TensorFlow)
+onnxruntime
+mir_eval
+pretty_midi
+resampy>=0.4.3

@@ -50,6 +50,22 @@ def test_octave_glitch_is_folded():
     assert [n.midi for n in quantize(raw, 60).notes if n.midi] == [76, 77, 79, 79, 81]
 
 
+def test_keeps_pitch_when_already_in_range():
+    raw = [RawNote(m, i * 0.25, i * 0.25 + 0.2) for i, m in enumerate([67, 70, 72, 75])]
+    assert [n.midi for n in quantize(raw, 100).notes if n.midi] == [67, 70, 72, 75]
+
+
+def test_shifts_low_melody_into_range():
+    raw = [RawNote(m, i * 0.25, i * 0.25 + 0.2) for i, m in enumerate([52, 55, 59, 64])]
+    assert [n.midi for n in quantize(raw, 100).notes if n.midi] == [64, 67, 71, 76]
+
+
+def test_exact_tempo_grid_and_rounded_playback():
+    q = quantize([RawNote(70, i * 60 / 103.4 / 4, i * 60 / 103.4 / 4 + 0.1) for i in range(0, 120, 2)], 103.4)
+    assert q.bpm == 103
+    assert all(n.duration == 16 for n in q.notes)   # every note and gap stays one 16th: no grid drift
+
+
 def test_long_gap_collapses():
     q = quantize([RawNote(76, 0, 0.2), RawNote(76, 20, 20.2)], 120)
     assert q.seconds() < 3

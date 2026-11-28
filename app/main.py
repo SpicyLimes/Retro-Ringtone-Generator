@@ -65,7 +65,7 @@ def convert(
     file: UploadFile,
     start: float = Form(0.0, ge=0),
     duration: float = Form(MAX_SEGMENT_S, gt=0, le=MAX_SEGMENT_S),
-    bpm: int = Form(0, ge=0, le=900),            # 0 = detect
+    bpm: float = Form(0, ge=0, le=900),          # song tempo; 0 = detect
     octave_shift: int = Form(0, ge=-3, le=3),
     max_notes: int = Form(0, ge=0, le=500),      # 0 = no limit
     name: str = Form(""),
@@ -81,7 +81,7 @@ def convert(
 
     with _convert_lock:
         detected = melody.estimate_bpm(y, audio_io.SR)
-        tempo = rtttl.nearest_bpm(bpm) if bpm else rtttl.nearest_bpm(detected)
+        tempo = bpm if bpm >= 20 else detected   # quantize on the song's real tempo, not a rounded one
         raw = melody.extract(y, audio_io.SR)
     try:
         tune = quantizer.quantize(raw, tempo, name=rtttl.clean_name(name or Path(file.filename or "").stem),
@@ -90,7 +90,7 @@ def convert(
         raise HTTPException(422, str(e)) from e
     return {
         "rtttl": rtttl.encode(tune),
-        "bpm": tempo,
+        "bpm": tune.bpm,
         "detected_bpm": round(detected, 1),
         "notes": sum(n.midi is not None for n in tune.notes),
         "seconds": round(tune.seconds(), 2),

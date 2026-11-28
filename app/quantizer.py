@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-import numpy as np
 
 from .melody import RawNote
 from .rtttl import MIDI_MAX, MIDI_MIN, Note, Tune
@@ -12,7 +11,6 @@ from .rtttl import MIDI_MAX, MIDI_MIN, Note, Tune
 _LENGTHS = {24: (1, True), 16: (1, False), 12: (2, True), 8: (2, False), 6: (4, True),
             4: (4, False), 3: (8, True), 2: (8, False), 1: (16, False)}
 MAX_REST = 16       # longer silences collapse to one whole rest
-TARGET_CENTER = 79  # G5: where classic phone tunes tend to sit
 
 
 def _pieces(units: int) -> list[tuple[int, bool]]:
@@ -45,8 +43,16 @@ def _fix_octave_jumps(pitches: list[int]) -> list[int]:
     return p
 
 
-def quantize(raw: Sequence[RawNote], bpm: int, name: str = "Ringtone",
+def _fit_shift(pitches: list[int]) -> int:
+    """Smallest octave shift that puts the most notes inside the RTTTL range (0 if they already fit)."""
+    def outside(k):
+        return sum(not MIDI_MIN <= m + k <= MIDI_MAX for m in pitches)
+    return min((12 * o for o in range(-4, 5)), key=lambda k: (outside(k), abs(k)))
+
+
+def quantize(raw: Sequence[RawNote], bpm: float, name: str = "Ringtone",
              octave_shift: int = 0, max_notes: int | None = None) -> Tune:
+    """Snap notes to a 16th grid at the song's exact tempo; the tune plays back at round(bpm)."""
     step = 60 / bpm / 4
     events = []
     for r in sorted(raw, key=lambda r: r.start):
@@ -64,7 +70,7 @@ def quantize(raw: Sequence[RawNote], bpm: int, name: str = "Ringtone",
         raise ValueError("No melody notes were found in that segment.")
 
     pitches = [m for m, _, _ in events]
-    shift = 12 * int(round((TARGET_CENTER - float(np.median(pitches))) / 12)) + 12 * octave_shift
+    shift = _fit_shift(pitches) + 12 * octave_shift
     pitches = _fix_octave_jumps([_fold(m + shift) for m in pitches])
 
     notes, pos, count = [], events[0][1], 0
@@ -78,4 +84,4 @@ def quantize(raw: Sequence[RawNote], bpm: int, name: str = "Ringtone",
         used = next(k for k, v in _LENGTHS.items() if v == (d, dot))
         notes += [Note(None, d2, dot2) for d2, dot2 in _pieces(e - s - used)]
         pos, count = e, count + 1
-    return Tune(name, bpm, tuple(notes))
+    return Tune(name, int(round(bpm)), tuple(notes))

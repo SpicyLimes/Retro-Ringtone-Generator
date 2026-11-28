@@ -6,16 +6,18 @@ note at a time, exported as **RTTTL** text and an iPhone **.m4r**.
 ## How it works
 
 1. Upload an instrumental song and drag a window over the waveform to pick a segment (up to 30 s).
-2. The server isolates the harmonic content, tracks the dominant pitch (pYIN), and cuts it into notes.
-3. Notes are snapped to a 16th-note grid, RTTTL note lengths, a standard RTTTL tempo, and the
-   c4–b7 range.
+2. The server transcribes the notes with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch)
+   (its ONNX model, CPU only) and keeps the top voice, skipping the bass.
+3. Notes are snapped to a 16th-note grid at the song's detected tempo, then fitted to RTTTL note
+   lengths and the c4–b7 range. Pitch is only moved by octaves when it falls outside that range.
 4. You get editable RTTTL, a preview, and `.m4r` / `.wav` downloads.
 
-You can also paste any existing RTTTL and render it. Changing the tempo is one dropdown.
+You can also paste any existing RTTTL and render it. Use the playback tempo − / + buttons to
+speed a tone up or slow it down.
 
 > Works best on tracks where one instrument clearly carries the melody. Expect to touch up the
 > RTTTL by hand on busy arrangements. Auto tempo detection can land on double or half speed;
-> pick the tempo yourself if it sounds off.
+> if it does, enter the song's tempo under Options before converting.
 
 ## Run it
 
@@ -52,17 +54,18 @@ Code layout (`app/`):
 | Module | Job |
 |---|---|
 | `audio_io.py` | Decode and trim the upload with ffmpeg |
-| `melody.py` | Find the melody line (the swappable piece) |
+| `melody.py` | Transcribe notes (Basic Pitch) and keep the top voice (the swappable piece) |
 | `quantizer.py` | Fit raw notes to RTTTL's grid, lengths and range |
 | `rtttl.py` | Parse and encode RTTTL |
 | `render.py` | Square-wave synth, WAV and `.m4r` output |
 | `main.py` | FastAPI endpoints and the static UI |
 
 Dependencies are pinned in `requirements*.txt`, compiled from `requirements*.in` with
-`uv pip compile`. Pushes to `main` run the tests and publish the image to GHCR.
+`uv pip compile`. `basic-pitch` is installed separately with `--no-deps` (see the Dockerfile) because
+its metadata pins an old TensorFlow that the ONNX model doesn't need. Pushes to `main` run the tests and publish the image to GHCR.
 
 Early planning notes are in [`docs/`](docs/). This README describes the current design.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Basic Pitch is Apache-2.0 (Spotify).

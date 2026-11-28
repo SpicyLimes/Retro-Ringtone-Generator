@@ -1,7 +1,5 @@
 "use strict";
 
-const BPMS = [25, 28, 31, 35, 40, 45, 50, 56, 63, 70, 80, 90, 100, 112, 125, 140, 160, 180,
-  200, 225, 250, 285, 320, 355, 400, 450, 500, 565, 635, 715, 800, 900];
 const $ = (id) => document.getElementById(id);
 
 const el = {
@@ -9,7 +7,8 @@ const el = {
   play: $("play"), start: $("start"), length: $("length"), selInfo: $("sel-info"),
   bpm: $("bpm"), octave: $("octave"), maxNotes: $("max-notes"), name: $("name"),
   convert: $("convert"), convertStatus: $("convert-status"),
-  rtttl: $("rtttl"), toneBpm: $("tone-bpm"), toneInfo: $("tone-info"),
+  rtttl: $("rtttl"), toneBpm: $("tone-bpm"), bpmDown: $("bpm-down"), bpmUp: $("bpm-up"),
+  toneInfo: $("tone-info"),
   preview: $("preview"), dlM4r: $("dl-m4r"), dlWav: $("dl-wav"), copy: $("copy"),
   toneStatus: $("tone-status"), player: $("player"),
 };
@@ -35,11 +34,6 @@ async function errorText(res) {
   return `Request failed (${res.status})`;
 }
 function duration() { return state.buffer ? state.buffer.duration : Infinity; }
-
-for (const [sel, withAuto] of [[el.bpm, true], [el.toneBpm, false]]) {
-  if (withAuto) sel.add(new Option("Auto-detect", "0", true, true));
-  for (const b of BPMS) sel.add(new Option(`${b} bpm`, String(b)));
-}
 
 // ---------- song loading + waveform ----------
 el.file.addEventListener("change", async () => {
@@ -181,7 +175,7 @@ el.convert.addEventListener("click", async () => {
   form.append("file", state.file);
   form.append("start", el.start.value || "0");
   form.append("duration", String(state.len));
-  form.append("bpm", el.bpm.value);
+  form.append("bpm", el.bpm.value || "0");
   form.append("octave_shift", el.octave.value);
   form.append("max_notes", el.maxNotes.value || "0");
   form.append("name", el.name.value);
@@ -194,7 +188,7 @@ el.convert.addEventListener("click", async () => {
     el.rtttl.value = r.rtttl;
     syncToneBpm();
     setStatus(el.convertStatus,
-      `Done: ${r.notes} notes, ${r.seconds}s at ${r.bpm} bpm (detected ${r.detected_bpm}).`);
+      `Done: ${r.notes} notes, ${r.seconds}s at ${r.bpm} BPM (detected ${r.detected_bpm}).`);
     el.rtttl.scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (err) {
     setStatus(el.convertStatus, err.message, true);
@@ -207,22 +201,23 @@ el.convert.addEventListener("click", async () => {
 const BPM_RE = /^([^:]*:[^:]*\bb\s*=\s*)(\d+)/i;
 function syncToneBpm() {
   const m = el.rtttl.value.match(BPM_RE);
-  if (!m) { el.toneInfo.textContent = ""; return; }
-  const b = parseInt(m[2], 10);
-  if (!BPMS.includes(b) && ![...el.toneBpm.options].some((o) => o.value === String(b))) {
-    el.toneBpm.add(new Option(`${b} bpm`, String(b)));
-  }
+  el.toneBpm.value = m ? m[2] : "";
+}
+function setToneBpm(b) {
+  b = Math.min(900, Math.max(20, Math.round(b)));
+  if (!Number.isFinite(b)) return;
   el.toneBpm.value = String(b);
+  if (BPM_RE.test(el.rtttl.value)) {
+    el.rtttl.value = el.rtttl.value.replace(BPM_RE, `$1${b}`);
+  } else if (/^[^:]*:[^:]*:/.test(el.rtttl.value)) {
+    el.rtttl.value = el.rtttl.value.replace(/^([^:]*:)([^:]*)/, (_, a, d) =>
+      `${a}${d.trim() ? d.trim() + "," : ""}b=${b}`);
+  }
 }
 el.rtttl.addEventListener("input", syncToneBpm);
-el.toneBpm.addEventListener("change", () => {
-  if (BPM_RE.test(el.rtttl.value)) {
-    el.rtttl.value = el.rtttl.value.replace(BPM_RE, `$1${el.toneBpm.value}`);
-  } else if (/^[^:]*:[^:]*:/.test(el.rtttl.value)) {
-    el.rtttl.value = el.rtttl.value.replace(/^([^:]*:)([^:]*)/, (_, a, b) =>
-      `${a}${b.trim() ? b.trim() + "," : ""}b=${el.toneBpm.value}`);
-  }
-});
+el.toneBpm.addEventListener("change", () => setToneBpm(parseFloat(el.toneBpm.value)));
+el.bpmDown.addEventListener("click", () => setToneBpm((parseFloat(el.toneBpm.value) || 100) - 2));
+el.bpmUp.addEventListener("click", () => setToneBpm((parseFloat(el.toneBpm.value) || 100) + 2));
 
 async function renderTone(format) {
   const text = el.rtttl.value.trim();
