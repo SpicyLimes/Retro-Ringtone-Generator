@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Retro Ringtone Generator</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <header class="lcd">
+      <h1>Retro Ringtone Generator</h1>
+      <p>Instrumental song in, monophonic beeper ringtone out.</p>
+    </header>
+
+    <section class="card" id="song">
+      <h2><span class="step">1</span> Pick a 30-second segment</h2>
+      <label class="file">
+        <input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aac">
+        <span id="file-label">Choose an instrumental track…</span>
+      </label>
+
+      <div id="editor" hidden>
+        <canvas id="wave" aria-label="Waveform. Drag to move the selected segment."></canvas>
+        <div class="row">
+          <button type="button" id="play">▶ Play segment</button>
+          <label>Start (s) <input type="number" id="start" min="0" step="0.1" value="0"></label>
+          <label>Length (s) <input type="number" id="length" min="3" max="30" step="1" value="30"></label>
+          <span class="muted" id="sel-info"></span>
+        </div>
+      </div>
+
+      <details>
+        <summary>Options</summary>
+        <div class="grid">
+          <label>Tempo <select id="bpm"></select></label>
+          <label>Octave <select id="octave">
+            <option value="-2">−2</option><option value="-1">−1</option>
+            <option value="0" selected>0</option>
+            <option value="1">+1</option><option value="2">+2</option>
+          </select></label>
+          <label>Max notes <input type="number" id="max-notes" min="0" max="500" value="0" title="0 = no limit"></label>
+          <label>Name <input type="text" id="name" maxlength="10" placeholder="from file name"></label>
+        </div>
+      </details>
+
+      <button type="button" class="primary" id="convert" disabled>Convert to ringtone</button>
+      <p class="status" id="convert-status" role="status"></p>
+    </section>
+
+    <section class="card" id="tone">
+      <h2><span class="step">2</span> Ringtone</h2>
+      <p class="muted">Edit the RTTTL, or paste one of your own.</p>
+      <textarea id="rtttl" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"
+        placeholder="Name:d=16,o=5,b=70:e6,d#6,e6,…"></textarea>
+      <div class="row">
+        <label>Tempo <select id="tone-bpm"></select></label>
+        <span class="muted" id="tone-info"></span>
+      </div>
+      <div class="row">
+        <button type="button" id="preview">▶ Preview</button>
+        <button type="button" class="primary" id="dl-m4r">Download .m4r</button>
+        <button type="button" id="dl-wav">Download .wav</button>
+        <button type="button" id="copy">Copy RTTTL</button>
+      </div>
+      <p class="status" id="tone-status" role="status"></p>
+    </section>
+
+    <footer class="muted">
+      iPhone: save the .m4r to Files, open it in GarageBand, then Share → Ringtone.
+    </footer>
+  </main>
+  <audio id="player" hidden></audio>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+services:
+  retro-ringtone-generator:
+    image: ghcr.io/spicylimes/retro-ringtone-generator:latest
+    container_name: retro-ringtone-generator
+    ports:
+      - "8000:8000"          # change the left side to use a different host port
+    environment:
+      MAX_UPLOAD_MB: "60"
+      MAX_CONCURRENT_CONVERSIONS: "1"
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2g
+    restart: unless-stopped

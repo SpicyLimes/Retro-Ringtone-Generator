@@ -1,0 +1,20 @@
+# Personal / machine-specific
+compose.local.yaml
+*.local.yaml
+.env
+.claude/
+CLAUDE.local.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Audio you test with
+*.mp3
+*.m4a
+*.m4r
+*.wav
+*.flac
+*.ogg
