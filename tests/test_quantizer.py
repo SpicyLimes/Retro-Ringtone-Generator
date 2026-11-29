@@ -2,7 +2,7 @@ import pytest
 
 from app import rtttl
 from app.melody import RawNote
-from app.quantizer import quantize
+from app.quantizer import quantize, quantize_channels
 
 STEP_70 = 60 / 70 / 4
 
@@ -74,3 +74,32 @@ def test_long_gap_collapses():
 def test_empty_raises():
     with pytest.raises(ValueError):
         quantize([], 100)
+
+
+def units(tune):
+    return sum(16 / n.duration * (1.5 if n.dotted else 1) for n in tune.notes)
+
+
+def test_channels_share_start_tempo_and_shift():
+    step = 60 / 100 / 4
+    lead = [RawNote(m, (2 + 2 * i) * step, (3 + 2 * i) * step) for i, m in enumerate([55, 57, 59])]
+    low = [RawNote(48, 0, step), RawNote(52, 40 * step, 41 * step)]     # starts first, long gap
+    a, b = quantize_channels([lead, low], 100)
+    assert a.notes[0] == rtttl.Note(None, 8)                             # melody waits for channel 2
+    assert [n.midi for n in a.notes if n.midi] == [67, 69, 71]           # +12 from the melody...
+    assert [n.midi for n in b.notes if n.midi] == [60, 64]               # ...applied to channel 2 too
+    assert units(b) == 41                                                # long gap kept, not collapsed
+    assert a.bpm == b.bpm == 100
+
+
+def test_max_notes_cuts_every_channel():
+    step = 60 / 100 / 4
+    lead = [RawNote(72, i * 2 * step, (i * 2 + 1) * step) for i in range(10)]
+    pad = [RawNote(64, 0, 20 * step)]
+    a, b = quantize_channels([lead, pad], 100, max_notes=3)
+    assert sum(n.midi is not None for n in a.notes) == 3
+    assert units(b) == units(a) == 5
+
+
+def test_empty_extra_channel_is_dropped():
+    assert len(quantize_channels([[RawNote(72, 0, 0.2)], []], 100)) == 1

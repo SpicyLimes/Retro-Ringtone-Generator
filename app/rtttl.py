@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 DURATIONS = (1, 2, 4, 8, 16, 32)
 OCTAVES = (4, 5, 6, 7)
@@ -17,6 +17,7 @@ MIDI_MIN, MIDI_MAX = 60, 107  # c4 .. b7
 BPMS = (25, 28, 31, 35, 40, 45, 50, 56, 63, 70, 80, 90, 100, 112, 125, 140, 160, 180,
         200, 225, 250, 285, 320, 355, 400, 450, 500, 565, 635, 715, 800, 900)
 NAME_MAX = 10
+MAX_CHANNELS = 3   # poly ringtones: one RTTTL line per channel
 
 _NAMES = ("c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b")
 _PC = {n: i for i, n in enumerate(_NAMES)}
@@ -138,3 +139,24 @@ def encode(tune: Tune) -> str:
             s += "."
         out.append(s)
     return f"{clean_name(tune.name)}:d={d},o={o},b={tune.bpm}:{','.join(out)}"
+
+
+def parse_channels(text: str) -> list[Tune]:
+    """Parse one RTTTL per channel. A new channel starts on a line with a ``name:defaults:`` header;
+    lines without a colon continue the previous one. Every channel plays at the first one's tempo."""
+    chunks: list[str] = []
+    for line in text.strip().splitlines():
+        if not line.strip():
+            continue
+        if ":" in line or not chunks:
+            chunks.append(line)
+        else:
+            chunks[-1] += line
+    if len(chunks) > MAX_CHANNELS:
+        raise RtttlError(f"At most {MAX_CHANNELS} channels (RTTTL lines) are supported")
+    tunes = [parse(c) for c in chunks] if chunks else [parse(text)]
+    return [tunes[0]] + [replace(t, bpm=tunes[0].bpm) for t in tunes[1:]]
+
+
+def encode_channels(tunes: list[Tune]) -> str:
+    return "\n".join(encode(t) for t in tunes)

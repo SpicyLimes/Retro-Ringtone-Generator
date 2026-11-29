@@ -51,3 +51,21 @@ def test_clean_name_and_bpm():
     assert rtttl.clean_name("::") == "Ringtone"
     assert rtttl.nearest_bpm(73) == 70
     assert rtttl.nearest_bpm(10_000) == 900
+
+
+def test_parse_channels_one_line_per_channel():
+    text = "A:d=4,o=5,b=100:c,e,g\nA:d=4,o=5,b=90:p,c4\n"
+    melody, harmony = rtttl.parse_channels(text)
+    assert [n.midi for n in melody.notes] == [72, 76, 79]
+    assert harmony.bpm == 100            # every channel follows the first line's tempo
+    assert rtttl.parse_channels(rtttl.encode_channels([melody, harmony])) == [melody, harmony]
+
+
+def test_parse_channels_joins_wrapped_lines():
+    (t,) = rtttl.parse_channels("A:d=4,o=5,b=100:c,e,\ng,c6\n\n")
+    assert len(t.notes) == 4
+
+
+def test_parse_channels_limit():
+    with pytest.raises(rtttl.RtttlError):
+        rtttl.parse_channels("\n".join(["A:d=4,o=5,b=100:c"] * (rtttl.MAX_CHANNELS + 1)))

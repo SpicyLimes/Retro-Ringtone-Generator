@@ -11,7 +11,7 @@
   <main>
     <header class="lcd">
       <h1>Retro Ringtone Generator</h1>
-      <p>Instrumental song in, monophonic beeper ringtone out.</p>
+      <p>Instrumental song in, retro phone ringtone out.</p>
     </header>
 
     <section class="card" id="song">
@@ -34,6 +34,11 @@
       <details>
         <summary>Options</summary>
         <div class="grid">
+          <label>Channels <select id="channels"
+            title="Notes that can sound at once. 1 is the classic one-note beeper; 2–3 add the notes under the melody.">
+            <option value="1" selected>1 (mono)</option>
+            <option value="2">2 (poly)</option><option value="3">3 (poly)</option>
+          </select></label>
           <label>Song tempo (BPM) <input type="number" id="bpm" min="20" max="900" step="0.1" placeholder="auto"
             title="Leave blank to detect. Set it if detection lands on double or half speed."></label>
           <label>Octave <select id="octave">
@@ -52,7 +57,7 @@
 
     <section class="card" id="tone">
       <h2><span class="step">2</span> Ringtone</h2>
-      <p class="muted">Edit the RTTTL, or paste one of your own.</p>
+      <p class="muted">Edit the RTTTL, or paste one of your own. Poly ringtones use one line per channel, melody first.</p>
       <textarea id="rtttl" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"
         placeholder="Name:d=16,o=5,b=70:e6,d#6,e6,…"></textarea>
       <div class="row">
@@ -63,19 +68,33 @@
             <button type="button" id="bpm-up" aria-label="Faster">+</button>
           </span>
         </label>
+        <label>Tone <select id="tone-voice">
+          <option value="beeper" selected>Beeper (square)</option>
+          <option value="synth">Synth (soft)</option>
+        </select></label>
         <span class="muted" id="tone-info"></span>
       </div>
       <div class="row">
         <button type="button" id="preview">▶ Preview</button>
-        <button type="button" class="primary" id="dl-m4r">Download .m4r</button>
-        <button type="button" id="dl-wav">Download .wav</button>
+        <button type="button" class="primary" id="dl-m4r">Download .m4r (iPhone)</button>
         <button type="button" id="copy">Copy RTTTL</button>
+      </div>
+      <div class="row">
+        <label>Other formats <select id="dl-format">
+          <option value="mp3">.mp3 (Android, most phones)</option>
+          <option value="ogg">.ogg (Android)</option>
+          <option value="wav">.wav (uncompressed)</option>
+          <option value="mid">.mid (MIDI, one track per channel)</option>
+          <option value="txt">.txt (RTTTL text)</option>
+        </select></label>
+        <button type="button" id="dl-other">Download</button>
       </div>
       <p class="status" id="tone-status" role="status"></p>
     </section>
 
     <footer class="muted">
       iPhone: save the .m4r to Files, open it in GarageBand, then Share → Ringtone.
+      Android: copy the .mp3 or .ogg to the phone's Ringtones folder, then pick it in Settings → Sound.
     </footer>
   </main>
   <audio id="player" hidden></audio>

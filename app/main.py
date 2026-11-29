@@ -17,6 +17,7 @@ from . import audio_io, melody, quantizer, render, rtttl
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "60"))
 MAX_SEGMENT_S = 30.0
 STATIC = Path(__file__).parent / "static"
+AUDIO_MIME = {"m4r": "audio/mp4", "mp3": "audio/mpeg", "ogg": "audio/ogg"}
 # Conversions are CPU-heavy; run them one at a time so the host stays responsive.
 _convert_lock = threading.Semaphore(int(os.environ.get("MAX_CONCURRENT_CONVERSIONS", "1")))
 
@@ -69,6 +70,7 @@ def convert(
     octave_shift: int = Form(0, ge=-3, le=3),
     max_notes: int = Form(0, ge=0, le=500),      # 0 = no limit
     name: str = Form(""),
+    channels: int = Form(1, ge=1, le=rtttl.MAX_CHANNELS),   # 1 = mono; more = poly
 ) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp, "upload")
@@ -82,46 +84,55 @@ def convert(
     with _convert_lock:
         detected = melody.estimate_bpm(y, audio_io.SR)
         tempo = bpm if bpm >= 20 else detected   # quantize on the song's real tempo, not a rounded one
-        raw = melody.extract(y, audio_io.SR)
+        raw = melody.extract_channels(y, audio_io.SR, channels)
     try:
-        tune = quantizer.quantize(raw, tempo, name=rtttl.clean_name(name or Path(file.filename or "").stem),
-                                  octave_shift=octave_shift, max_notes=max_notes or None)
+        tunes = quantizer.quantize_channels(
+            raw, tempo, name=rtttl.clean_name(name or Path(file.filename or "").stem),
+            octave_shift=octave_shift, max_notes=max_notes or None)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     return {
-        "rtttl": rtttl.encode(tune),
-        "bpm": tune.bpm,
+        "rtttl": rtttl.encode_channels(tunes),
+        "bpm": tunes[0].bpm,
         "detected_bpm": round(detected, 1),
-        "notes": sum(n.midi is not None for n in tune.notes),
-        "seconds": round(tune.seconds(), 2),
+        "notes": sum(n.midi is not None for t in tunes for n in t.notes),
+        "channels": len(tunes),
+        "seconds": round(max(t.seconds() for t in tunes), 2),
     }
 
 
 class RenderRequest(BaseModel):
-    rtttl: str = Field(max_length=10_000)
-    format: str = Field("wav", pattern="^(wav|m4r)$")
+    rtttl: str = Field(max_length=30_000)
+    format: str = Field("wav", pattern="^(wav|m4r|mp3|ogg|mid|txt)$")
+    tone: str = Field("beeper", pattern="^(beeper|synth)$")
     tail: float = Field(1.0, ge=0, le=5)
 
 
 @app.post("/api/render")
 def render_tone(req: RenderRequest) -> Response:
     try:
-        tune = rtttl.parse(req.rtttl)
+        tunes = rtttl.parse_channels(req.rtttl)
     except rtttl.RtttlError as e:
         raise HTTPException(400, str(e)) from e
-    if tune.seconds() > render.MAX_SECONDS:
-        raise HTTPException(400, f"Ringtone is {tune.seconds():.0f}s; iPhone allows {render.MAX_SECONDS:.0f}s.")
-    samples = render.synth(tune, tail=req.tail)
-    stem = tune.name.replace(" ", "-") or "ringtone"
-    if req.format == "m4r":
-        if not shutil.which("ffmpeg"):
-            raise HTTPException(500, "ffmpeg is not installed")
-        body, mime = render.to_m4r(samples), "audio/mp4"
+    seconds = max(t.seconds() for t in tunes)
+    if seconds > render.MAX_SECONDS:
+        raise HTTPException(400, f"Ringtone is {seconds:.0f}s; iPhone allows {render.MAX_SECONDS:.0f}s.")
+    stem = tunes[0].name.replace(" ", "-") or "ringtone"
+    if req.format == "txt":
+        body, mime = (rtttl.encode_channels(tunes) + "\n").encode(), "text/plain; charset=utf-8"
+    elif req.format == "mid":
+        body, mime = render.to_midi(tunes, req.tone), "audio/midi"
     else:
-        body, mime = render.to_wav(samples), "audio/wav"
+        samples = render.mix(tunes, tail=req.tail, tone=req.tone)
+        if req.format == "wav":
+            body, mime = render.to_wav(samples), "audio/wav"
+        else:
+            if not shutil.which("ffmpeg"):
+                raise HTTPException(500, "ffmpeg is not installed")
+            body, mime = render.encode(samples, req.format), AUDIO_MIME[req.format]
     return Response(body, media_type=mime,
                     headers={"Content-Disposition": f'attachment; filename="{stem}.{req.format}"',
-                             "X-Ringtone-Seconds": f"{tune.seconds():.2f}"})
+                             "X-Ringtone-Seconds": f"{seconds:.2f}"})
 
 
 @app.get("/")

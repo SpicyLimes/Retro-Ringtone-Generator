@@ -5,11 +5,12 @@ const $ = (id) => document.getElementById(id);
 const el = {
   file: $("file"), fileLabel: $("file-label"), editor: $("editor"), wave: $("wave"),
   play: $("play"), start: $("start"), length: $("length"), selInfo: $("sel-info"),
-  bpm: $("bpm"), octave: $("octave"), maxNotes: $("max-notes"), name: $("name"),
+  bpm: $("bpm"), channels: $("channels"), octave: $("octave"), maxNotes: $("max-notes"), name: $("name"),
   convert: $("convert"), convertStatus: $("convert-status"),
-  rtttl: $("rtttl"), toneBpm: $("tone-bpm"), bpmDown: $("bpm-down"), bpmUp: $("bpm-up"),
+  rtttl: $("rtttl"), toneVoice: $("tone-voice"), toneBpm: $("tone-bpm"), bpmDown: $("bpm-down"), bpmUp: $("bpm-up"),
   toneInfo: $("tone-info"),
-  preview: $("preview"), dlM4r: $("dl-m4r"), dlWav: $("dl-wav"), copy: $("copy"),
+  preview: $("preview"), dlM4r: $("dl-m4r"), dlFormat: $("dl-format"), dlOther: $("dl-other"),
+  copy: $("copy"),
   toneStatus: $("tone-status"), player: $("player"),
 };
 
@@ -179,6 +180,7 @@ el.convert.addEventListener("click", async () => {
   form.append("octave_shift", el.octave.value);
   form.append("max_notes", el.maxNotes.value || "0");
   form.append("name", el.name.value);
+  form.append("channels", el.channels.value);
   el.convert.disabled = true;
   setStatus(el.convertStatus, "Uploading and finding the melody… this can take a minute.");
   try {
@@ -188,7 +190,8 @@ el.convert.addEventListener("click", async () => {
     el.rtttl.value = r.rtttl;
     syncToneBpm();
     setStatus(el.convertStatus,
-      `Done: ${r.notes} notes, ${r.seconds}s at ${r.bpm} BPM (detected ${r.detected_bpm}).`);
+      `Done: ${r.notes} notes${r.channels > 1 ? ` on ${r.channels} channels` : ""}, ` +
+      `${r.seconds}s at ${r.bpm} BPM (detected ${r.detected_bpm}).`);
     el.rtttl.scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (err) {
     setStatus(el.convertStatus, err.message, true);
@@ -198,21 +201,21 @@ el.convert.addEventListener("click", async () => {
 });
 
 // ---------- ringtone: tempo, preview, download ----------
-const BPM_RE = /^([^:]*:[^:]*\bb\s*=\s*)(\d+)/i;
+// Each channel is one RTTTL line; the server plays every channel at the first line's tempo.
+const BPM_RE = /^([^:\n]*:[^:\n]*\bb\s*=\s*)(\d+)/i;
+const HEADER_RE = /^([^:\n]*:)([^:\n]*)(?=:)/;
 function syncToneBpm() {
-  const m = el.rtttl.value.match(BPM_RE);
+  const m = el.rtttl.value.trim().match(BPM_RE);
   el.toneBpm.value = m ? m[2] : "";
 }
 function setToneBpm(b) {
   b = Math.min(900, Math.max(20, Math.round(b)));
   if (!Number.isFinite(b)) return;
   el.toneBpm.value = String(b);
-  if (BPM_RE.test(el.rtttl.value)) {
-    el.rtttl.value = el.rtttl.value.replace(BPM_RE, `$1${b}`);
-  } else if (/^[^:]*:[^:]*:/.test(el.rtttl.value)) {
-    el.rtttl.value = el.rtttl.value.replace(/^([^:]*:)([^:]*)/, (_, a, d) =>
-      `${a}${d.trim() ? d.trim() + "," : ""}b=${b}`);
-  }
+  el.rtttl.value = el.rtttl.value.split("\n").map((line) => {
+    if (BPM_RE.test(line)) return line.replace(BPM_RE, `$1${b}`);
+    return line.replace(HEADER_RE, (_, a, d) => `${a}${d.trim() ? d.trim() + "," : ""}b=${b}`);
+  }).join("\n");
 }
 el.rtttl.addEventListener("input", syncToneBpm);
 el.toneBpm.addEventListener("change", () => setToneBpm(parseFloat(el.toneBpm.value)));
@@ -225,7 +228,7 @@ async function renderTone(format) {
   setStatus(el.toneStatus, "Rendering…");
   const res = await fetch("/api/render", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rtttl: text, format }),
+    body: JSON.stringify({ rtttl: text, format, tone: el.toneVoice.value }),
   });
   if (!res.ok) { setStatus(el.toneStatus, await errorText(res), true); return null; }
   const secs = res.headers.get("X-Ringtone-Seconds");
@@ -258,7 +261,7 @@ async function download(format) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 el.dlM4r.addEventListener("click", () => download("m4r"));
-el.dlWav.addEventListener("click", () => download("wav"));
+el.dlOther.addEventListener("click", () => download(el.dlFormat.value));
 
 el.copy.addEventListener("click", async () => {
   try {

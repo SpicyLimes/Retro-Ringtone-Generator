@@ -2,6 +2,7 @@ import difflib
 import json
 import subprocess
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -30,6 +31,15 @@ def test_synth_length_and_wav(fur_elise):
     assert render.to_wav(s)[:4] == b"RIFF"
 
 
+def test_mix_mono_is_plain_synth_and_poly_stays_in_level(fur_elise):
+    assert np.array_equal(render.mix([fur_elise]), render.synth(fur_elise))
+    low = rtttl.parse("x:d=16,o=4,b=70:" + ",".join(["c"] * 10))
+    for tone in render.TONES:
+        out = render.mix([fur_elise, low], tone=tone)
+        assert len(out) == len(render.synth(fur_elise))
+        assert np.abs(out).max() == pytest.approx(render.LEVEL, rel=1e-3)
+
+
 def ffprobe(data: bytes, tmp_path) -> dict:
     p = tmp_path / "x.m4r"
     p.write_bytes(data)
@@ -52,9 +62,46 @@ def test_api_render_m4r(tmp_path, fur_elise):
     assert float(info["format"]["duration"]) == pytest.approx(fur_elise.seconds() + 1, abs=0.1)
 
 
+@pytest.mark.parametrize("fmt,codec", [("mp3", "mp3"), ("ogg", "vorbis")])
+def test_api_render_compressed_formats(tmp_path, fur_elise, fmt, codec):
+    r = client.post("/api/render", json={"rtttl": FUR_ELISE, "format": fmt})
+    assert r.status_code == 200 and r.headers["content-disposition"].endswith(f'FurElise.{fmt}"')
+    info = ffprobe(r.content, tmp_path)
+    assert info["streams"][0]["codec_name"] == codec
+    assert float(info["format"]["duration"]) == pytest.approx(fur_elise.seconds() + 1, abs=0.15)
+
+
+def test_api_render_midi_keeps_channels(tmp_path):
+    import pretty_midi
+    text = FUR_ELISE + "\nFurElise:d=16,o=4,b=70:a,p,a,p,e"
+    r = client.post("/api/render", json={"rtttl": text, "format": "mid", "tone": "synth"})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/midi"
+    (tmp_path / "x.mid").write_bytes(r.content)
+    pm = pretty_midi.PrettyMIDI(str(tmp_path / "x.mid"))
+    melody, harmony = pm.instruments
+    assert [n.pitch for n in melody.notes] == [n.midi for n in rtttl.parse(FUR_ELISE).notes if n.midi]
+    assert [n.pitch for n in harmony.notes] == [69, 69, 64]
+    assert melody.program == render.MIDI_PROGRAM["synth"]
+    assert pm.get_tempo_changes()[1][0] == pytest.approx(70, abs=0.01)
+
+
+def test_api_render_txt():
+    r = client.post("/api/render", json={"rtttl": " " + FUR_ELISE + "\n", "format": "txt"})
+    assert r.status_code == 200 and r.headers["content-disposition"].endswith('FurElise.txt"')
+    assert rtttl.parse(r.text) == rtttl.parse(FUR_ELISE)
+
+
+def test_api_render_poly_synth():
+    text = FUR_ELISE + "\nFurElise:d=16,o=4,b=99:a,p,a,p,e,p,e"
+    r = client.post("/api/render", json={"rtttl": text, "format": "wav", "tone": "synth"})
+    assert r.status_code == 200 and r.content[:4] == b"RIFF"
+    assert float(r.headers["x-ringtone-seconds"]) == pytest.approx(rtttl.parse(FUR_ELISE).seconds(), abs=0.01)
+    assert client.post("/api/render", json={"rtttl": FUR_ELISE, "tone": "fm"}).status_code == 422
+
+
 def test_api_render_errors():
     assert client.post("/api/render", json={"rtttl": "nope"}).status_code == 400
-    assert client.post("/api/render", json={"rtttl": FUR_ELISE, "format": "mp3"}).status_code == 422
+    assert client.post("/api/render", json={"rtttl": FUR_ELISE, "format": "flac"}).status_code == 422
     too_long = "x:d=1,o=5,b=25:" + ",".join(["c"] * 12)
     assert client.post("/api/render", json={"rtttl": too_long}).status_code == 400
 
@@ -67,6 +114,19 @@ def test_api_convert(fur_elise):
     body = r.json()
     tune = rtttl.parse(body["rtttl"])
     assert tune.name == "Fur Elise" and body["bpm"] == 70 and body["notes"] > 20
+
+
+def test_api_convert_poly(fur_elise):
+    lead = synth_instrument(fur_elise, accompany=False)
+    t = np.arange(len(lead)) / 22050
+    y = 0.75 * lead + 0.25 * np.sin(2 * np.pi * 261.63 * t)          # a held c4 under the melody
+    r = client.post("/api/convert", files={"file": ("x.wav", wav_bytes((y / np.abs(y).max() * 0.8).astype(np.float32)), "audio/wav")},
+                    data={"bpm": "70", "channels": "2"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    tunes = rtttl.parse_channels(body["rtttl"])
+    assert body["channels"] == len(tunes) == 2
+    assert {n.midi for n in tunes[1].notes if n.midi} & {60, 72}     # the held c, folded or not
 
 
 def test_api_convert_rejects_garbage():
